@@ -2,6 +2,7 @@ import datetime
 import re
 import subprocess
 from hashlib import md5
+import ipaddress
 
 import jwt
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
@@ -229,19 +230,39 @@ def mitre_lab_25(request):
 def mitre_lab_17(request):
     return render(request, 'mitre/mitre_lab_17.html')
 
-def command_out(command):
-    process = subprocess.Popen(command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    return process.communicate()
+def command_out(cmd_args):
+    try:
+        process = subprocess.Popen(cmd_args, shell=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return process.communicate(timeout=60)
+    except subprocess.TimeoutExpired:
+        try:
+            process.kill()
+        except Exception:
+            pass
+        return (b'', b'Timeout')
     
 
-@csrf_exempt
+@authentication_decorator
 def mitre_lab_17_api(request):
     if request.method == "POST":
-        ip = request.POST.get('ip')
-        command = "nmap " + ip 
-        res, err = command_out(command)
-        res = res.decode()
-        err = err.decode()
-        pattern = "STATE SERVICE.*\\n\\n"
-        ports = re.findall(pattern, res,re.DOTALL)[0][14:-2].split('\n')
-        return JsonResponse({'raw_res': str(res), 'raw_err': str(err), 'ports': ports})
+        ip = request.POST.get('ip', '')
+        # Validate IP address or strict hostname pattern
+        try:
+            ipaddress.ip_address(ip)
+        except ValueError:
+            if not re.match(r'^[A-Za-z0-9](?:[A-Za-z0-9-\.]*[A-Za-z0-9])?$', ip):
+                return JsonResponse({'error': 'Invalid IP address or hostname'}, status=400)
+        
+        cmd_args = ["nmap", ip]
+        try:
+            res, err = command_out(cmd_args)
+            res = res.decode(errors='replace') if isinstance(res, (bytes, bytearray)) else str(res)
+            err = err.decode(errors='replace') if isinstance(err, (bytes, bytearray)) else str(err)
+            pattern = "STATE SERVICE.*\\n\\n"
+            matches = re.findall(pattern, res, re.DOTALL)
+            ports = matches[0][14:-2].split('\n') if matches else []
+            return JsonResponse({'raw_res': str(res), 'raw_err': str(err), 'ports': ports})
+        except Exception:
+            return JsonResponse({'error': 'Scan failed'}, status=500)
+    else:
+        return redirect('/mitre/17/lab/')
