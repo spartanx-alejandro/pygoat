@@ -73,6 +73,7 @@ def home(request):
         return redirect('login')
 
 ## authentication check decurator function 
+
 def authentication_decorator(func):
     def function(*args, **kwargs):
         if args[0].user.is_authenticated:
@@ -388,6 +389,7 @@ def data_exp_lab(request):
         return  render(request,'Lab/DataExp/data_exp_lab.html')
     else:
         return redirect('login')
+
 def robots(request):
     if request.user.is_authenticated:
         response = render(request,'Lab/DataExp/robots.txt')
@@ -411,28 +413,26 @@ def cmd_lab(request):
         if(request.method=="POST"):
             domain=request.POST.get('domain')
             domain=domain.replace("https://www.",'')
-            os=request.POST.get('os')
-            print(os)
-            if(os=='win'):
-                command="nslookup {}".format(domain)
+            # Avoid shadowing imported os module; treat this as data only
+            os_type=request.POST.get('os')
+            print(os_type)
+            # Build explicit argv and run with shell=False to mitigate CWE-78
+            if(os_type=='win'):
+                command_list=["nslookup", domain]
             else:
-                command = "dig {}".format(domain)
+                command_list = ["dig", domain]
             
             try:
-                # output=subprocess.check_output(command,shell=True,encoding="UTF-8")
                 process = subprocess.Popen(
-                    command,
-                    shell=True,
+                    command_list,
                     stdout=subprocess.PIPE, 
                     stderr=subprocess.PIPE)
                 stdout, stderr = process.communicate()
                 data = stdout.decode('utf-8')
                 stderr = stderr.decode('utf-8')
-                # res = json.loads(data)
-                # print("Stdout\n" + data)
                 output = data + stderr
                 print(data + stderr)
-            except:
+            except Exception:
                 output = "Something went wrong"
                 return render(request,'Lab/CMD/cmd_lab.html',{"output":output})
             print(output)
@@ -469,6 +469,7 @@ def bau(request):
         return render(request,"Lab/BrokenAuth/bau.html")
     else:
         return redirect('login')
+
 def bau_lab(request):
     if request.user.is_authenticated:
         if request.method=="GET":
@@ -560,6 +561,7 @@ def a9_lab(request):
                 return render(request, "Lab/A9/a9_lab.html", {"data":"Please Upload a Yaml file."})
     else:
         return redirect('login')
+
 def get_version(request):
       return render(request,"Lab/A9/a9_lab.html",{"version":"pyyaml v5.1"})
 
@@ -609,6 +611,7 @@ def a10(request):
         return render(request,"Lab/A10/a10.html")
     else:
         return redirect('login')
+
 def a10_lab(request):
     if request.user.is_authenticated:
         if request.method=="GET":
