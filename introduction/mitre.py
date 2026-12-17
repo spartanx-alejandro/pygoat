@@ -1,13 +1,14 @@
 import datetime
-import re
+import ipaddress
 import subprocess
 from hashlib import md5
-import ipaddress
 
 import jwt
+from django.conf import settings
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import redirect, render
-from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.csrf import csrf_exempt, csrf_protect
+from django.views.decorators.http import require_POST
 
 from .models import CSRF_user_tbl
 from .views import authentication_decorator
@@ -147,6 +148,7 @@ def mitre_top24(request):
     if request.method == 'GET':
         return render(request, 'mitre/mitre_top24.html')
 
+
 @authentication_decorator
 def mitre_top25(request):
     if request.method == 'GET':
@@ -202,11 +204,11 @@ def csrf_transfer_monei_api(request,recipent,amount):
                 recipent = CSRF_user_tbl.objects.filter(username=recipent)
                 if recipent:
                     recipent = recipent[0]
-                    recipent.balance = recipent.balance + int(amount)
-                    recipent.save()
-                    User[0].balance = User[0].balance - int(amount)
+                    User[0].balance -= int(amount)
+                    recipent.balance += int(amount)
                     User[0].save()
-        return redirect('/mitre/9/lab/transaction') 
+                    recipent.save()
+        return redirect('/mitre/9/lab/transaction')
     else:
         return redirect ('/mitre/9/lab/transaction')
 
@@ -230,39 +232,57 @@ def mitre_lab_25(request):
 def mitre_lab_17(request):
     return render(request, 'mitre/mitre_lab_17.html')
 
-def command_out(cmd_args):
-    try:
-        process = subprocess.Popen(cmd_args, shell=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        return process.communicate(timeout=60)
-    except subprocess.TimeoutExpired:
-        try:
-            process.kill()
-        except Exception:
-            pass
-        return (b'', b'Timeout')
-    
+
+def _lab_17_port_rows(output):
+    lines = iter(output.splitlines())
+    for line in lines:
+        if line.split() == ['PORT', 'STATE', 'SERVICE']:
+            break
+    else:
+        return []
+
+    ports = []
+    for line in lines:
+        if not line.strip():
+            break
+        ports.append(line)
+    return ports
+
 
 @authentication_decorator
+@require_POST
+@csrf_protect
 def mitre_lab_17_api(request):
-    if request.method == "POST":
-        ip = request.POST.get('ip', '')
-        # Validate IP address or strict hostname pattern
-        try:
-            ipaddress.ip_address(ip)
-        except ValueError:
-            if not re.match(r'^[A-Za-z0-9](?:[A-Za-z0-9-\.]*[A-Za-z0-9])?$', ip):
-                return JsonResponse({'error': 'Invalid IP address or hostname'}, status=400)
-        
-        cmd_args = ["nmap", ip]
-        try:
-            res, err = command_out(cmd_args)
-            res = res.decode(errors='replace') if isinstance(res, (bytes, bytearray)) else str(res)
-            err = err.decode(errors='replace') if isinstance(err, (bytes, bytearray)) else str(err)
-            pattern = "STATE SERVICE.*\\n\\n"
-            matches = re.findall(pattern, res, re.DOTALL)
-            ports = matches[0][14:-2].split('\n') if matches else []
-            return JsonResponse({'raw_res': str(res), 'raw_err': str(err), 'ports': ports})
-        except Exception:
-            return JsonResponse({'error': 'Scan failed'}, status=500)
-    else:
-        return redirect('/mitre/17/lab/')
+    values = request.POST.getlist('ip')
+    if len(values) != 1 or '%' in values[0]:
+        return JsonResponse({'error': 'Provide one unscoped IP address'}, status=400)
+    try:
+        address = ipaddress.ip_address(values[0])
+    except ValueError:
+        return JsonResponse({'error': 'Invalid IP address'}, status=400)
+
+    # Only explicitly configured lab targets are accepted; absent configuration denies all.
+    target = str(address)
+    allowed = getattr(settings, 'MITRE_LAB_17_ALLOWED_IPS', ())
+    if not isinstance(allowed, (list, tuple)) or target not in allowed:
+        return JsonResponse({'error': 'IP address is not an authorized lab target'}, status=403)
+
+    args = ['nmap', '-n']
+    if address.version == 6:
+        args.append('-6')
+    args.append(target)
+    try:
+        result = subprocess.run(
+            args, shell=False, capture_output=True, text=True,
+            encoding='utf-8', errors='replace', timeout=60, check=True,
+        )
+    except subprocess.TimeoutExpired:
+        return JsonResponse({'error': 'Scan timed out'}, status=504)
+    except (OSError, subprocess.CalledProcessError):
+        return JsonResponse({'error': 'Scan failed'}, status=502)
+
+    return JsonResponse({
+        'raw_res': result.stdout,
+        'raw_err': result.stderr,
+        'ports': _lab_17_port_rows(result.stdout),
+    })
