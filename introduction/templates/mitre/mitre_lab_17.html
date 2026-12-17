@@ -2,50 +2,52 @@
 {% load static %}
 {% block content %}
 {% block title %}
-<title> Code Injection </title>
+<title>Code Injection</title>
 {% endblock %}
 <div class="jumbotron">
-    <h4 style="text-align:center"> PORT SCANNING SERVICE </h4>
+    <h4 style="text-align:center">PORT SCANNING SERVICE</h4>
     <div class="login" style="display: flex;justify-content: center;flex-direction: column;">
-        <div>
-            <input type="textarea" id="input" style="width: 400px;height: 50px;">
-            <button id="btn" style="width: 100px;height: 50px;" onclick="apicall()"> SCAN </button>
-        </div><br>
-        <div id="output" style="width: 40%; border: 2px solid #777; border-radius: 5px; padding: 7px;">
-            output<br>
-        </div>
+        <form id="scan-form" method="post" action="/mitre/17/lab/api">
+            {% csrf_token %}
+            <label for="input">Authorized lab IP address</label>
+            <input type="text" id="input" name="ip" required>
+            <button id="btn" type="submit">SCAN</button>
+        </form><br>
+        <div id="output" aria-live="polite" style="width: 40%; border: 2px solid #777; border-radius: 5px; padding: 7px; white-space: pre-wrap;"></div>
     </div>
-    <div style= "position : fixed ; right : 7px; bottom : 7px"> <button class="btn btn-info" type="button" onclick="window.location.href='/mitre/17'">Back to Lab
-        Details</button></div>
-    
+    <div style="position: fixed; right: 7px; bottom: 7px">
+        <a class="btn btn-info" href="/mitre/17">Back to Lab Details</a>
+    </div>
     <script>
-        var ports = [];
-        function apicall(){
-            var input = document.getElementById("input").value;
-            var output = document.getElementById("output");
-            var headers = new Headers();
-            var formdata = new FormData();
-            formdata.append("ip", input);
-            var requestOption = {
-                method: "POST",
-                body: formdata,
-                redirect: "follow",
-                headers: headers
-            };
-            output.innerHTML = "";
-            fetch("/mitre/17/lab/api",requestOption)
-                .then(response => response.text())
-                .then(result => {
-                    var data = JSON.parse(result);
-                    ports = data.ports;
-                    for (p in data.ports){
-                        output.innerHTML += "<span>" + ports[p] + "</span><br>";}
-                })
-                .catch(
-                    error => {console.log("error", error);
-                    output.innerHTML = "error";}
-                    );
-        }
+        const scanForm = document.getElementById('scan-form');
+        const scanOutput = document.getElementById('output');
+        const scanButton = document.getElementById('btn');
 
+        scanForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            scanButton.disabled = true;
+            scanOutput.textContent = 'Scanning…';
+            try {
+                const response = await fetch(scanForm.action, {
+                    method: 'POST',
+                    mode: 'same-origin',
+                    credentials: 'same-origin',
+                    body: new FormData(scanForm),
+                });
+                if (response.redirected || !(response.headers.get('content-type') || '').includes('application/json')) {
+                    scanOutput.textContent = 'Scan request rejected. Reload the page and sign in again if needed.';
+                    return;
+                }
+                const data = await response.json();
+                scanOutput.textContent = response.ok
+                    ? (data.ports.join('\n') || 'No port rows returned.')
+                    : (data.error || 'Scan failed.');
+            } catch (error) {
+                scanOutput.textContent = 'Scan failed.';
+            } finally {
+                scanButton.disabled = false;
+            }
+        });
     </script>
+</div>
 {% endblock %}
