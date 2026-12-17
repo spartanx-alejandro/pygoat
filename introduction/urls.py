@@ -2,7 +2,7 @@ from django.urls import include, path
 
 from introduction.playground.A9.api import log_function_target
 
-from . import apis, mitre, views
+from . import apis, image_lab, mitre, views
 
 urlpatterns = [
     path('accounts/', include('allauth.urls')),
@@ -28,8 +28,8 @@ urlpatterns = [
     path("auth",views.auth_home,name="auth_home"),
     path("ba",views.ba,name="Broken Access Control"),
     path("ba_lab",views.ba_lab,name="Broken Access Control Lab"),
-    path("data_exp",views.data_exp,name="data_exp"),
-    path("data_exp_lab",views.data_exp_lab,name="data_exp_lab"),
+    path("data_exp",views.data_exp,name="Data Exposure"),
+    path("data_exp_lab",views.data_exp_lab,name="Data Exposure Lab"),
     path("robots.txt",views.robots,name="robots.txt"),
     path("500error",views.error,name="500error"),
     path("cmd",views.cmd,name="Command Injection"),
@@ -45,7 +45,7 @@ urlpatterns = [
     path("secret", views.secret, name="Secret key for A6"),
     path("a9",views.a9,name="A9"),
     path("a9_lab",views.a9_lab,name="A9 LAb"),
-    path("a9_lab2",views.a9_lab2,name="A9 LAb 2"),
+    path("a9_lab2", image_lab.a9_lab2, name="A9 LAb 2"),
     path("get_version",views.get_version,name="Get Version"),
     path("a10",views.a10,name="A10"),
     path("a10_lab",views.a10_lab,name="A10 LAb"),
@@ -118,6 +118,6 @@ urlpatterns = [
     path("mitre/9/lab/api/<str:recipent>/<int:amount>",mitre.csrf_transfer_monei_api,name="csrf_lab_login_api"),
     path("mitre/25/lab/api", mitre.mitre_lab_25_api, name="mitre_lab_25_api"),
     path("mitre/25/lab", mitre.mitre_lab_25, name="mitre_lab_25"),
-    path("mitre/17/lab", mitre.mitre_lab_17, name="mitre_lab_17"),
     path("mitre/17/lab/api",mitre.mitre_lab_17_api,name="mitre_lab_17_api"),
+    path("mitre/17/lab",mitre.mitre_lab_17,name="mitre_lab_17"),
 ]
