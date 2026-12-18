@@ -62,6 +62,19 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
+# Opt in only on deployments that serve HTTPS and correctly detect secure requests.
+_HSTS_ENABLED = os.environ.get('PYGOAT_ENABLE_HSTS') == '1'
+SECURE_HSTS_SECONDS = 31536000 if _HSTS_ENABLED else 0
+# Enable subdomain coverage only after verifying HTTPS on every subdomain.
+SECURE_HSTS_INCLUDE_SUBDOMAINS = (
+    _HSTS_ENABLED and os.environ.get('PYGOAT_HSTS_INCLUDE_SUBDOMAINS') == '1'
+)
+# Preload is a separate opt-in and requires subdomain coverage.
+SECURE_HSTS_PRELOAD = (
+    SECURE_HSTS_INCLUDE_SUBDOMAINS
+    and os.environ.get('PYGOAT_HSTS_PRELOAD') == '1'
+)
+
 ROOT_URLCONF = 'pygoat.urls'
 
 TEMPLATES = [
