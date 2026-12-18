@@ -13,7 +13,7 @@ def log_function_target(request):
     if request.method == "POST":
         username = request.POST['username']
         password = request.POST['password']
-        L.info(f"POST request with username {username} and password {password}")
+        L.info("POST authentication attempt")
         if username == "admin" and password == "admin":
             return JsonResponse({"message":"Loged in successfully", "method":"post"},status = 200)
         return JsonResponse({"message":"Invalid credentials", "method":"post"},status = 401)
